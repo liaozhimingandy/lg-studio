@@ -48,6 +48,9 @@
     "url": "git+https://github.com/liaozhimingandy/lg-studio.git"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "@fontsource-variable/roboto": "^5.3.1",
+    "@fontsource-variable/roboto-mono": "^5.3.1",
     "styled-components": "^6.7.0"
   }
 }

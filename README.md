@@ -92,6 +92,22 @@ VITE_LG_STUDIO_SERVER=https://lg.example.com npm run build
 
 界面沿用 Kafbat UI 那套中性设计语言：白底、1px 细线、4px 圆角、深板岩主按钮。所有颜色走 CSS 变量，`:root` 暗色、`[data-theme='light']` 覆盖同名 token。节点色是 8 组 `--node-fill / --node-line / --node-ink`（青、蓝、绿、紫、天蓝、橙、粉、靛），`__start__` / `__end__` 不参与分配。
 
+## 字体与排版
+
+字体按字符回退，而不是给整段文字锁一个字体：
+
+| 角色 | 字体 |
+|---|---|
+| 拉丁字母、数字、符号 | Roboto Variable（Fontsource 自托管，拉丁子集 43KB） |
+| 简体中文 | Source Han Sans SC（本机已装时优先）→ Noto Sans SC Variable（自托管）→ PingFang SC / Microsoft YaHei（系统） |
+| 代码、ID、JSON | Roboto Mono Variable（自托管，33KB）+ 系统等宽回退 |
+
+`web/src/styles.css` 顶部的 `--font-sans` / `--font-mono` 是唯一定义处，组件不得另写字体栈。Roboto 没有 CJK 字形，浏览器会逐字符跳到中文族，所以「中文界面 + 英文节点名 + 数字」天然各用各的，不会出现中文被西文字体拉窄的情况。
+
+字号、字重、行高同样是 token：`--text-2xs(10) … --text-3xl(24)`、`--weight-regular/medium/semibold/bold`、`--leading-tight/snug/normal/relaxed`。按钮固定 32px 高、13px 字号；正文 13px / 1.55；标题 1.25。数字用 `.numeric`（或已内置的耗时、step、计数元素）开启 `tabular-nums`，刷新时不抖动。
+
+字体加载：Fontsource 包在 `main.tsx` 里 import，构建时哈希进 `assets/`，不依赖任何 CDN；`font-display: swap` 保证断网或字体缺失时先用系统字体显示。Noto Sans SC 由 Fontsource 切成 101 个 unicode-range 子集，浏览器只下载页面实际出现字符所属的子集——中文界面实测一次加载 10 个子集、约 594KB（含 Roboto 与 Roboto Mono），且缓存后不再请求。没有 `preload`，中文不会拖慢首屏 HTML/JS。
+
 ## License
 
 MIT，见 [LICENSE](LICENSE)。

@@ -40,14 +40,14 @@ export const BrandMark = styled.span`
   align-items: center;
   justify-content: center;
   color: var(--btn-fg);
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.04em;
 `
 
 export const BrandName = styled.span`
-  font-size: 15px;
-  font-weight: 650;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
   letter-spacing: -0.01em;
   color: var(--text);
   white-space: nowrap;
@@ -73,7 +73,7 @@ export const Field = styled.label`
 
 export const FieldLabel = styled.span`
   color: var(--text-dim);
-  font-size: 12px;
+  font-size: var(--text-sm);
   white-space: nowrap;
 `
 
@@ -86,7 +86,7 @@ export const Select = styled.select`
   border-radius: var(--radius-sm);
   background: var(--bg);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--text-base);
   text-overflow: ellipsis;
   cursor: pointer;
 
@@ -104,7 +104,7 @@ export const Status = styled.span`
   border-radius: 4px;
   background: var(--bg-inset);
   color: var(--text-dim);
-  font-size: 11.5px;
+  font-size: var(--text-sm);
   white-space: nowrap;
   cursor: default;
 
@@ -132,6 +132,6 @@ export const ReloadPill = styled.span`
   border-radius: 4px;
   border: 1px solid var(--border);
   color: var(--text-dim);
-  font-size: 11px;
+  font-size: var(--text-xs);
   animation: fade-in 160ms ease-out;
 `
