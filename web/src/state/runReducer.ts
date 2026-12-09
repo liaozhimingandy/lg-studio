@@ -35,11 +35,20 @@ export interface LogEntry {
   payloadDropped?: boolean
 }
 
+export interface LlmBlock {
+  /** Node that produced the chunks, when the stream metadata names one. */
+  node: string | null
+  at: number
+  text: string
+}
+
 export interface RunState {
   status: RunStatus
   runId?: string
   /** Newest last. Capped, because a long run can emit thousands of events. */
   log: LogEntry[]
+  /** Streamed model output, concatenated per node (not per token). */
+  llm: LlmBlock[]
   statuses: Record<string, NodeStatus>
   runCounts: Record<string, number>
   durations: Record<string, number>
@@ -61,6 +70,10 @@ export interface RunState {
 
 export const MAX_LOG_ENTRIES = 500
 
+/** Bound on retained model output: 120k characters is ~300 pages of text. */
+export const MAX_LLM_CHARS = 120_000
+export const MAX_LLM_BLOCKS = 200
+
 /**
  * How many log entries keep their payload.
  *
@@ -74,6 +87,7 @@ export const RETAINED_PAYLOADS = 25
 export const initialRunState: RunState = {
   status: 'idle',
   log: [],
+  llm: [],
   statuses: {},
   runCounts: {},
   durations: {},
@@ -129,6 +143,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         // here used to blank the canvas the moment you answered an interrupt.
         values: action.resume ? state.values : null,
         log: action.resume ? state.log.slice(-MAX_LOG_ENTRIES) : [],
+        llm: action.resume ? state.llm : [],
         runCounts: action.resume ? state.runCounts : {},
         statuses: action.resume ? state.statuses : {},
         durations: action.resume ? state.durations : {},
@@ -277,7 +292,10 @@ function applyEvent(state: RunState, event: StreamEvent, at: number): RunState {
     case 'messages':
     case 'messages-tuple': {
       const label = describeToken(event.data)
-      return label ? log(state, at, { kind: 'token', label, payload: event.data }) : state
+      if (!label) return state
+      const node = tokenNode(event.data)
+      const logged = log(state, at, { kind: 'token', label, node: node ?? undefined, payload: event.data })
+      return { ...logged, llm: appendLlm(logged.llm, node, at, label) }
     }
 
     case 'error': {
@@ -408,8 +426,45 @@ function describeToken(data: unknown): string | null {
   if (!Array.isArray(data) || data.length === 0) return null
   const chunk = data[0] as { content?: unknown } | null
   const content = chunk?.content
-  if (typeof content === 'string' && content.length > 0) return content
+  if (typeof content === 'string') return content.length > 0 ? content : null
+  // Some providers stream content as typed blocks rather than one string.
+  if (Array.isArray(content)) {
+    const text = content
+      .map((part) => {
+        if (typeof part === 'string') return part
+        if (isRecord(part) && typeof part.text === 'string') return part.text
+        return ''
+      })
+      .join('')
+    return text.length > 0 ? text : null
+  }
   return null
+}
+
+/** The node a messages-tuple frame came from, when the metadata says so. */
+function tokenNode(data: unknown): string | null {
+  if (!Array.isArray(data) || data.length < 2 || !isRecord(data[1])) return null
+  const metadata = data[1]
+  const node = metadata.langgraph_node ?? metadata.node
+  return typeof node === 'string' && node ? node : null
+}
+
+/**
+ * Append a streamed chunk to the model output view.
+ *
+ * Consecutive chunks from the same node are one message; a different node
+ * starts a new block, so reading the LLM text does not mean reading 900 one-token
+ * log rows. Oldest blocks and characters are dropped first when over budget.
+ */
+function appendLlm(blocks: LlmBlock[], node: string | null, at: number, text: string): LlmBlock[] {
+  const last = blocks[blocks.length - 1]
+  let next = last && last.node === node ? [...blocks.slice(0, -1), { ...last, text: last.text + text }] : [...blocks, { node, at, text }]
+  let total = next.reduce((sum, block) => sum + block.text.length, 0)
+  while (next.length > 1 && (next.length > MAX_LLM_BLOCKS || total > MAX_LLM_CHARS)) {
+    total -= next[0].text.length
+    next = next.slice(1)
+  }
+  return next
 }
 
 function describeError(data: unknown): string {

@@ -1,7 +1,7 @@
 /** Right-hand panel: current state, the event log, checkpoints, and schemas. */
 import { memo, useCallback, useMemo, useState } from 'react'
 import type { AssistantSchemas, RunSummary, ThreadState } from '../api/types'
-import type { LogEntry, RunState } from '../state/runReducer'
+import type { LlmBlock, LogEntry, RunState } from '../state/runReducer'
 import { formatClock, formatDuration, formatRelative, shortId, shortStamp, summarize } from '../lib/format'
 import { diffValues } from '../lib/diff'
 import { buildTrace, runHolding, type TraceRun } from '../lib/trace'
@@ -109,7 +109,7 @@ export function Inspector({
             nodeErrors={nodeErrors}
           />
         )}
-        {tab === 'events' && <EventsTab log={run.log} />}
+        {tab === 'events' && <EventsTab log={run.log} llm={run.llm} />}
         {tab === 'history' && (
           <TraceTab
             trace={trace}
@@ -255,19 +255,102 @@ function StateTab({
   )
 }
 
-function EventsTab({ log }: { log: LogEntry[] }) {
+/** What the events tab is showing. The raw stream is unreadable during a run. */
+type EventFilter = 'llm' | 'all' | 'problems'
+
+function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
   const { t } = useT()
-  if (log.length === 0) {
-    return <p className="muted pad">{t('inspector.noEvents')}</p>
-  }
+  // Default to model output: the raw stream (values echoes, every token, every
+  // debug frame) is thousands of rows, and "what did the model actually say"
+  // is the question people open this tab to answer.
+  const [filter, setFilter] = useState<EventFilter>('llm')
+  const problems = useMemo(() => log.filter((entry) => entry.isError || entry.kind === 'error'), [log])
+
+  const filters: Array<{ key: EventFilter; label: MessageKey; count?: number }> = [
+    { key: 'llm', label: 'inspector.filter.llm', count: llm.length },
+    { key: 'all', label: 'inspector.filter.all', count: log.length },
+    { key: 'problems', label: 'inspector.filter.problems', count: problems.length },
+  ]
+
   return (
-    <ol className="event-log">
-      {[...log].reverse().map((entry) => (
-        <EventRow key={entry.id} entry={entry} />
-      ))}
-    </ol>
+    <div className="events-pane">
+      <div className="event-filters" role="group" aria-label={t('inspector.filterLabel')}>
+        {filters.map((item) => (
+          <button
+            key={item.key}
+            type="button"
+            className={filter === item.key ? 'seg is-active' : 'seg'}
+            aria-pressed={filter === item.key}
+            onClick={() => setFilter(item.key)}
+          >
+            {t(item.label)}
+            {item.count !== undefined && item.count > 0 && <span className="seg-count numeric">{item.count}</span>}
+          </button>
+        ))}
+      </div>
+
+      {filter === 'llm' &&
+        (llm.length === 0 ? (
+          <p className="muted pad">{t('inspector.emptyLlm')}</p>
+        ) : (
+          <ol className="llm-log">
+            {[...llm].reverse().map((block, index) => (
+              // Blocks are append-only, so the position in the reversed list is
+              // a stable key for the life of the run.
+              <LlmBlockRow key={`${block.at}-${index}`} block={block} />
+            ))}
+          </ol>
+        ))}
+
+      {filter === 'all' &&
+        (log.length === 0 ? (
+          <p className="muted pad">{t('inspector.noEvents')}</p>
+        ) : (
+          <ol className="event-log">
+            {[...log].reverse().map((entry) => (
+              <EventRow key={entry.id} entry={entry} />
+            ))}
+          </ol>
+        ))}
+
+      {filter === 'problems' &&
+        (problems.length === 0 ? (
+          <p className="muted pad">{t('inspector.noProblems')}</p>
+        ) : (
+          <ol className="event-log">
+            {[...problems].reverse().map((entry) => (
+              <EventRow key={entry.id} entry={entry} />
+            ))}
+          </ol>
+        ))}
+    </div>
   )
 }
+
+/** One node's streamed output, shown as text rather than one row per token. */
+const LlmBlockRow = memo(function LlmBlockRow({ block }: { block: LlmBlock }) {
+  const { t } = useT()
+  const [copied, setCopied] = useState(false)
+  const copy = () => {
+    void navigator.clipboard?.writeText(block.text).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1500)
+    })
+  }
+  return (
+    <li className="llm-block">
+      <div className="llm-head">
+        <span className="chip chip-sm mono">{block.node ?? 'LLM'}</span>
+        <span className="event-time mono numeric">{formatClock(block.at)}</span>
+        <span className="llm-chars muted numeric">{t('inspector.chars', { count: block.text.length })}</span>
+        <button type="button" className="link-btn llm-copy" onClick={copy}>
+          {copied ? t('trace.copied') : t('trace.copy')}
+        </button>
+      </div>
+      <p className="llm-text">{block.text}</p>
+    </li>
+  )
+})
 
 const EventRow = memo(function EventRow({ entry }: { entry: LogEntry }) {
   const { t } = useT()

@@ -477,7 +477,48 @@ input:focus, textarea:focus { border-color: var(--text-faint); outline: none; }
 .card h3 { margin: 0 0 8px; font-size: var(--text-sm); font-weight: var(--weight-medium); }
 
 /* ── event log ───────────────────────────────────────────────────────────── */
+.events-pane { display: flex; flex-direction: column; min-height: 0; }
+
+/* The stream is noisy; these three views are the only ones that matter. */
+.event-filters {
+  display: flex; gap: 4px; padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 1;
+  background: var(--bg-raised);
+}
+.seg {
+  display: inline-flex; align-items: center; gap: 5px;
+  height: 26px; padding: 0 9px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: transparent; color: var(--text-dim);
+  font-size: var(--text-sm);
+}
+.seg:hover { border-color: var(--border-strong); color: var(--text); }
+.seg.is-active { background: var(--bg-hover); border-color: var(--border-strong); color: var(--text); }
+.seg-count {
+  min-width: 16px; padding: 0 4px; border-radius: 99px;
+  background: var(--bg-inset); border: 1px solid var(--border);
+  font-size: var(--text-2xs); line-height: 15px; text-align: center; color: var(--text-dim);
+}
+
+/* Model output, one block per node instead of one row per token. */
 .event-log { list-style: none; margin: 0; padding: 6px; }
+.llm-log { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.llm-block {
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--bg-inset); padding: 8px 10px;
+}
+.llm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.llm-chars { margin-left: auto; font-size: var(--text-2xs); }
+.llm-copy { font-size: var(--text-xs); }
+.llm-text {
+  margin: 7px 0 0;
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  line-height: var(--leading-relaxed);
+  font-size: var(--text-base);
+  color: var(--text);
+  max-height: 320px; overflow-y: auto;
+}
 .event { border-radius: var(--radius-sm); }
 .event + .event { margin-top: 1px; }
 .event-head {

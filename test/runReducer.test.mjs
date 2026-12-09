@@ -448,3 +448,40 @@ test('reopening a fresh or failed thread does not claim it is parked', () => {
   })
   assert.equal(failed.status, 'idle')
 })
+
+test('streamed model output is kept as text, not one row per token', () => {
+  const state = feed([
+    { event: 'messages', data: [{ content: '你好' }, { langgraph_node: 'planning' }] },
+    { event: 'messages', data: [{ content: '，' }, { langgraph_node: 'planning' }] },
+    { event: 'messages', data: [{ content: '世界' }, { langgraph_node: 'planning' }] },
+  ], started())
+
+  assert.equal(state.llm.length, 1)
+  assert.equal(state.llm[0].node, 'planning')
+  assert.equal(state.llm[0].text, '你好，世界')
+})
+
+test('a different node starts its own block', () => {
+  const state = feed([
+    { event: 'messages', data: [{ content: 'outline' }, { langgraph_node: 'planning' }] },
+    { event: 'messages', data: [{ content: 'lyrics' }, { langgraph_node: 'lyrics' }] },
+  ], started())
+
+  assert.equal(state.llm.length, 2)
+  assert.deepEqual(state.llm.map((block) => block.node), ['planning', 'lyrics'])
+})
+
+test('typed content blocks are joined into readable text', () => {
+  const state = feed([
+    { event: 'messages', data: [{ content: [{ type: 'text', text: '第一段' }, { type: 'text', text: '第二段' }] }, {}] },
+  ], started())
+
+  assert.equal(state.llm[0].text, '第一段第二段')
+})
+
+test('an empty chunk adds neither a log row nor model text', () => {
+  const before = started()
+  const state = feed([{ event: 'messages', data: [{ content: '' }, {}] }], before)
+  assert.equal(state.log.length, before.log.length)
+  assert.equal(state.llm.length, 0)
+})
