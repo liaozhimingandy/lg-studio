@@ -1,6 +1,20 @@
-import { describe, expect, test } from 'vitest'
-import { failureMessage } from './useThreads'
+import { describe, expect, test, vi } from 'vitest'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { failureMessage, useThreads } from './useThreads'
 import { initialRunState, runReducer } from './runReducer'
+
+const mocks = vi.hoisted(() => ({
+  api: {
+    searchThreads: vi.fn(),
+    threadState: vi.fn(),
+    threadHistory: vi.fn(),
+    threadRuns: vi.fn(),
+    deleteThread: vi.fn(),
+    createThread: vi.fn(),
+  },
+}))
+
+vi.mock('../api/client', () => ({ api: mocks.api }))
 
 describe('turning a failed task into a message', () => {
   test('strips the python repr down to the sentence', () => {
@@ -44,5 +58,72 @@ describe('hydrating a thread that failed', () => {
       failed: ['polish'],
     })
     expect(state.statuses.polish).toBe('error')
+  })
+})
+
+describe('deleting a thread', () => {
+  const connection = { url: 'http://lg.example.test' }
+
+  const seed = () => {
+    mocks.api.searchThreads.mockResolvedValue([
+      {
+        thread_id: 'thread-a',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        metadata: {},
+        status: 'idle',
+      },
+    ])
+    mocks.api.threadState.mockResolvedValue({
+      values: { topic: 'a' },
+      next: [],
+      tasks: [],
+      created_at: null,
+      checkpoint: { checkpoint_id: 'cp-a', thread_id: 'thread-a', checkpoint_ns: '' },
+      parent_checkpoint: null,
+      interrupts: [],
+    })
+    mocks.api.threadHistory.mockResolvedValue([])
+    mocks.api.threadRuns.mockResolvedValue([{ run_id: 'run-a', status: 'success' }])
+    mocks.api.deleteThread.mockResolvedValue(undefined)
+  }
+
+  test('the deleted thread stops being shown anywhere', async () => {
+    seed()
+    const { result } = renderHook(() => useThreads(connection, 'graph-a'))
+
+    await waitFor(() => expect(result.current.threads).toHaveLength(1))
+    act(() => result.current.selectThread('thread-a'))
+    await waitFor(() => expect(result.current.state?.values).toEqual({ topic: 'a' }))
+    expect(result.current.runs).toHaveLength(1)
+
+    await act(async () => {
+      await result.current.deleteThread('thread-a')
+    })
+
+    // The inspector reads these directly; leaving them behind was the bug --
+    // the run history of a deleted thread kept showing under an empty selection.
+    expect(result.current.threadId).toBeNull()
+    expect(result.current.state).toBeNull()
+    expect(result.current.history).toEqual([])
+    expect(result.current.runs).toEqual([])
+    expect(result.current.failures).toEqual({})
+    expect(result.current.nodesThatRan).toEqual([])
+  })
+
+  test('deleting another thread leaves the open one untouched', async () => {
+    seed()
+    const { result } = renderHook(() => useThreads(connection, 'graph-a'))
+
+    await waitFor(() => expect(result.current.threads).toHaveLength(1))
+    act(() => result.current.selectThread('thread-a'))
+    await waitFor(() => expect(result.current.state).not.toBeNull())
+
+    await act(async () => {
+      await result.current.deleteThread('thread-b')
+    })
+
+    expect(result.current.threadId).toBe('thread-a')
+    expect(result.current.state?.values).toEqual({ topic: 'a' })
   })
 })

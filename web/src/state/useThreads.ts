@@ -187,13 +187,23 @@ export function useThreads(connection: Connection | null, graphId: string | null
       if (!connection) return
       try {
         await api.deleteThread(connection, id)
-        setThreadId((prev) => (prev === id ? null : prev))
+        // Deleting the thread on screen has to clear everything that was read
+        // from it -- state, checkpoints, runs -- or the inspector keeps showing
+        // the last run of a thread that no longer exists.
+        if (id === threadId) {
+          setThreadId(null)
+          setState(null)
+          setHistory([])
+          setRuns([])
+          setHistoryTruncated(false)
+          setError(null)
+        }
         refreshThreads()
       } catch (err) {
         setError(err instanceof Error ? err.message : 'could not delete the thread')
       }
     },
-    [connection?.url, connection?.apiKey, refreshThreads],
+    [connection?.url, connection?.apiKey, threadId, refreshThreads],
   )
 
   /**
