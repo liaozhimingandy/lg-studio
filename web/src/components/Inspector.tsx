@@ -1,5 +1,5 @@
 /** Right-hand panel: current state, the event log, checkpoints, and schemas. */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { AssistantSchemas, RunSummary, ThreadState } from '../api/types'
 import type { LlmBlock, LogEntry, RunState } from '../state/runReducer'
 import { formatClock, formatDuration, formatRelative, shortId, shortStamp, summarize } from '../lib/format'
@@ -9,8 +9,13 @@ import { describeSchema } from '../lib/schema'
 import type { MessageKey } from '../i18n/messages'
 import { useT } from '../i18n'
 import { JsonView } from './JsonView'
+import { AppTooltip } from './ui/AppTooltip'
+import { AppCard } from './ui/AppCard'
+import { AppStatusBadge, type AppStatusTone } from './ui/AppStatusBadge'
 
 type Tab = 'state' | 'events' | 'history' | 'schema'
+
+const TAB_ORDER: readonly Tab[] = ['state', 'events', 'history', 'schema']
 
 const TAB_KEY = {
   state: 'inspector.tab.state',
@@ -65,6 +70,19 @@ export function Inspector({
 }: InspectorProps) {
   const { t } = useT()
   const [tab, setTab] = useState<Tab>('state')
+  const tabListRef = useRef<HTMLElement>(null)
+
+  const onTabKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null
+    if (event.key === 'ArrowLeft') nextIndex = (index - 1 + TAB_ORDER.length) % TAB_ORDER.length
+    else if (event.key === 'ArrowRight') nextIndex = (index + 1) % TAB_ORDER.length
+    else if (event.key === 'Home') nextIndex = 0
+    else if (event.key === 'End') nextIndex = TAB_ORDER.length - 1
+    if (nextIndex === null) return
+    event.preventDefault()
+    setTab(TAB_ORDER[nextIndex])
+    tabListRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus()
+  }
 
   // A live run is the freshest truth; then the checkpoint being inspected;
   // then the persisted thread.
@@ -80,15 +98,19 @@ export function Inspector({
 
   return (
     <aside className="panel inspector">
-      <nav className="tabs" role="tablist">
-        {(['state', 'events', 'history', 'schema'] as const).map((name) => (
+      <nav className="tabs" role="tablist" aria-label={t('topbar.inspectorTitle')} ref={tabListRef}>
+        {TAB_ORDER.map((name, index) => (
           <button
             key={name}
+            id={`inspector-tab-${name}`}
             role="tab"
             type="button"
             aria-selected={tab === name}
+            aria-controls="inspector-panel"
+            tabIndex={tab === name ? 0 : -1}
             className={tab === name ? 'tab is-active' : 'tab'}
             onClick={() => setTab(name)}
+            onKeyDown={(event) => onTabKeyDown(event, index)}
           >
             {t(TAB_KEY[name])}
             {name === 'events' && run.log.length > 0 && <span className="tab-count">{run.log.length}</span>}
@@ -97,7 +119,12 @@ export function Inspector({
         ))}
       </nav>
 
-      <div className="panel-body">
+      <div
+        className="panel-body"
+        id="inspector-panel"
+        role="tabpanel"
+        aria-labelledby={`inspector-tab-${tab}`}
+      >
         {tab === 'state' && (
           <StateTab
             values={values}
@@ -172,7 +199,7 @@ function StateTab({
   return (
     <div className="stack">
       {preview && (
-        <section className="card card-preview">
+        <AppCard tone="info" className="app-card-preview">
           <p className="preview-line">
             {'\u25CF '}
             {preview.loading
@@ -184,17 +211,17 @@ function StateTab({
               {t('trace.previewBack')}
             </button>
           )}
-        </section>
+        </AppCard>
       )}
       {selectedNode && failure && (
-        <section className="card card-error">
+        <AppCard tone="error">
           <h3>{t('nodeError.title', { node: selectedNode })}</h3>
           <pre className="node-error-text">{failure}</pre>
           <p className="muted small">{t('nodeError.hint')}</p>
-        </section>
+        </AppCard>
       )}
       {selectedNode && (!failure || nodeUpdate) && (
-        <section className="card">
+        <AppCard>
           <h3>
             <span className="mono">{selectedNode}</span>
             {run.durations[selectedNode] !== undefined && (
@@ -209,17 +236,17 @@ function StateTab({
           ) : (
             <p className="muted">{t('inspector.noUpdate')}</p>
           )}
-        </section>
+        </AppCard>
       )}
 
-      <section className="card">
-        <h3 className="card-head-row">
+      <AppCard>
+        <h3 className="app-card-head">
           {t('inspector.state')}
           {threadState?.checkpoint_id && <span className="muted mono"> · {shortStamp(threadState.checkpoint_id, 8)}</span>}
           {values && (
             <button
               type="button"
-              className="link-btn card-copy"
+              className="link-btn app-card-copy"
               onClick={() => {
                 void navigator.clipboard
                   ?.writeText(JSON.stringify(values, null, 2))
@@ -239,10 +266,10 @@ function StateTab({
         ) : (
           <p className="muted">{t('inspector.noState')}</p>
         )}
-      </section>
+      </AppCard>
 
       {next.length > 0 && (
-        <section className="card">
+        <AppCard>
           <h3>{t('inspector.next')}</h3>
           <p className="chips">
             {next.map((name) => (
@@ -251,7 +278,7 @@ function StateTab({
               </span>
             ))}
           </p>
-        </section>
+        </AppCard>
       )}
     </div>
   )
@@ -534,20 +561,23 @@ function RunHeader({
   const { t } = useT()
   const tone = runTone(run)
   const duration = run.createdAt && run.updatedAt ? durationBetween(run.createdAt, run.updatedAt) : null
+  const fullId = run.runId || t('trace.unknownRun')
   return (
-    <button
-      type="button"
-      className="trace-run-head"
-      aria-expanded={open}
-      onClick={onToggle}
-      title={run.runId || t('trace.unknownRun')}
-    >
+    <AppTooltip title={run.error ? `${fullId}: ${run.error}` : fullId}>
+      <button
+        type="button"
+        className="trace-run-head"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
       <span className={`trace-dot is-${tone}`} aria-hidden="true" />
       <span className="trace-run-name">
         {shortId(run.runId, 8) || t('trace.unknownRun')}
       </span>
       {latest && <span className="trace-latest">{t('trace.latestRun')}</span>}
-      <span className={`trace-status is-${tone}`}>{statusLabel(run, t)}</span>
+      <AppStatusBadge variant="outlined" size="sm" tone={TRACE_TONE[tone] ?? 'neutral'}>
+        {statusLabel(run, t)}
+      </AppStatusBadge>
       {holdsActive && <span className="trace-here">{t('trace.here')}</span>}
       <span className="trace-meta">
         {run.checkpoints.length}
@@ -576,7 +606,8 @@ function RunHeader({
           {run.nodes.length > 7 && <span className="trace-node is-more">+{run.nodes.length - 7}</span>}
         </span>
       )}
-    </button>
+      </button>
+    </AppTooltip>
   )
 }
 
@@ -596,6 +627,14 @@ const RUN_STATUS_KEYS: Record<string, MessageKey> = {
   interrupted: 'run.status.interrupted',
   pending: 'run.status.running',
   running: 'run.status.running',
+}
+
+const TRACE_TONE: Record<string, AppStatusTone> = {
+  success: 'success',
+  error: 'error',
+  interrupt: 'attention',
+  running: 'warning',
+  unknown: 'neutral',
 }
 
 function statusLabel(run: TraceRun, t: (key: MessageKey) => string): string {
@@ -761,7 +800,7 @@ function SchemaTab({ schemas }: { schemas: AssistantSchemas | null }) {
   return (
     <div className="stack">
       {entries.map(([name, schema]) => (
-        <section className="card" key={name}>
+        <AppCard key={name}>
           <h3>
             {name} <span className="muted">· {describeSchema(schema)}</span>
           </h3>
@@ -770,8 +809,9 @@ function SchemaTab({ schemas }: { schemas: AssistantSchemas | null }) {
           ) : (
             <p className="muted">{t('inspector.notPublished')}</p>
           )}
-        </section>
+        </AppCard>
       ))}
     </div>
   )
 }
+

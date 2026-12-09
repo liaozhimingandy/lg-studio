@@ -6,6 +6,7 @@ import { describeStatus } from '../lib/layout'
 import { formatDuration } from '../lib/format'
 import { useT } from '../i18n'
 import { Icon } from './Icon'
+import { AppTooltip } from './ui/AppTooltip'
 
 /**
  * Status is also carried as a glyph, not by colour alone. A protanope sees
@@ -25,60 +26,61 @@ export const GraphNodeView = memo(function GraphNodeView({ data, selected, sourc
   const tone = node.tone ? ` gnode-tone-${node.tone}` : ''
 
   return (
-    <div
-      className={`gnode gnode-${node.status}${tone}${selected ? ' is-selected' : ''}${node.paused ? ' is-paused' : ''}`}
-      title={node.errorText}
-    >
-      <Handle type="target" position={targetPosition ?? Position.Top} className="gnode-handle" />
-      {/* Two distinct corners rather than one dot: before/after are different
-          breakpoints, and a run can be parked on either side of this node. */}
-      {node.breakBefore && (
-        <span
-          className="gnode-bp"
-          role="img"
-          title={t('bp.markerBefore')}
-          aria-label={t('bp.markerBefore')}
-        />
-      )}
-      {node.breakAfter && (
-        <span
-          className="gnode-bp gnode-bp-after"
-          role="img"
-          title={t('bp.markerAfter')}
-          aria-label={t('bp.markerAfter')}
-        />
-      )}
-      <span className="gnode-label">{node.label}</span>
-      {/* Parked here: a run is waiting, and one click carries it past. Drawn on
-          the node so you do not have to find the panel that stopped it. */}
-      {node.paused && node.onContinue && (
-        <button
-          type="button"
-          className="gnode-play nodrag nopan"
-          title={t('bp.continue')}
-          aria-label={t('bp.continueHere', { node: node.label })}
-          onClick={(event) => {
-            event.stopPropagation()
-            node.onContinue?.()
-          }}
-          onPointerDown={(event) => event.stopPropagation()}
-        >
-          <Icon name="play" size={11} />
-        </button>
-      )}
-      <span className="gnode-meta">
-        {node.status === 'running' && <span className="gnode-spinner" aria-hidden="true" />}
-        {STATUS_GLYPH[node.status] && !node.paused && (
-          <span className={`gnode-glyph gnode-glyph-${node.status}`} aria-hidden="true">
-            {STATUS_GLYPH[node.status]}
-          </span>
+    <AppTooltip title={node.errorText}>
+      <div
+        className={`gnode gnode-${node.status}${tone}${selected ? ' is-selected' : ''}${node.paused ? ' is-paused' : ''}`}
+      >
+        <Handle type="target" position={targetPosition ?? Position.Top} className="gnode-handle" />
+        {/* Two distinct corners rather than one dot: before/after are different
+            breakpoints, and a run can be parked on either side of this node. */}
+        {node.breakBefore && (
+          <span
+            className="gnode-bp"
+            role="img"
+            title={t('bp.markerBefore')}
+            aria-label={t('bp.markerBefore')}
+          />
         )}
-        <span className="sr-only">{describeStatus(node.status)}</span>
-        {node.runs > 1 && <span className="gnode-badge">&times;{node.runs}</span>}
-        {node.durationMs !== undefined && <span className="gnode-duration">{formatDuration(node.durationMs)}</span>}
-      </span>
-      <Handle type="source" position={sourcePosition ?? Position.Bottom} className="gnode-handle" />
-    </div>
+        {node.breakAfter && (
+          <span
+            className="gnode-bp gnode-bp-after"
+            role="img"
+            title={t('bp.markerAfter')}
+            aria-label={t('bp.markerAfter')}
+          />
+        )}
+        <span className="gnode-label">{node.label}</span>
+        {/* Parked here: a run is waiting, and one click carries it past. Drawn on
+            the node so you do not have to find the panel that stopped it. */}
+        {node.paused && node.onContinue && (
+          <button
+            type="button"
+            className="gnode-play nodrag nopan"
+            title={t('bp.continue')}
+            aria-label={t('bp.continueHere', { node: node.label })}
+            onClick={(event) => {
+              event.stopPropagation()
+              node.onContinue?.()
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <Icon name="play" size={11} />
+          </button>
+        )}
+        <span className="gnode-meta">
+          {node.status === 'running' && <span className="gnode-spinner" aria-hidden="true" />}
+          {STATUS_GLYPH[node.status] && !node.paused && (
+            <span className={`gnode-glyph gnode-glyph-${node.status}`} aria-hidden="true">
+              {STATUS_GLYPH[node.status]}
+            </span>
+          )}
+          <span className="sr-only">{describeStatus(node.status)}</span>
+          {node.runs > 1 && <span className="gnode-badge">&times;{node.runs}</span>}
+          {node.durationMs !== undefined && <span className="gnode-duration">{formatDuration(node.durationMs)}</span>}
+        </span>
+        <Handle type="source" position={sourcePosition ?? Position.Bottom} className="gnode-handle" />
+      </div>
+    </AppTooltip>
   )
 })
 

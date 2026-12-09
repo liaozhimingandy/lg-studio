@@ -176,6 +176,9 @@ const en = {
   'server.title': 'LangGraph servers',
   'server.intro':
     "Point this at a remote LangGraph server: a LangGraph Platform URL or a self-hosted deployment. The browser calls it directly, so the server has to allow requests from this page's origin (CORS).",
+  'server.urlLabel': 'Server URL',
+  'server.keyLabel': 'API key (optional)',
+  'server.removeAria': 'Remove {url}',
   'server.keyChip': 'key',
   'server.forget': 'forget',
   'server.none': 'None yet.',
@@ -378,6 +381,9 @@ const zh: Record<MessageKey, string> = {
   'server.title': 'LangGraph 服务器',
   'server.intro':
     '填一个远程 LangGraph 服务器：LangGraph Platform 地址或自托管部署。浏览器会直接请求它，所以它必须允许本站点跨域访问（CORS）。',
+  'server.urlLabel': '服务器地址',
+  'server.keyLabel': 'API Key（可选）',
+  'server.removeAria': '移除 {url}',
   'server.keyChip': '密钥',
   'server.forget': '移除',
   'server.none': '还没有。',

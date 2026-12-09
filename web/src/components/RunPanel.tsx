@@ -1,14 +1,28 @@
 /** Compose an input, set breakpoints, start a run, resume an interrupt, cancel. */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { AssistantSchemas, Interrupt } from '../api/types'
 import type { RunState } from '../state/runReducer'
 import type { Breakpoints } from '../state/useBreakpoints'
 import type { MessageKey } from '../i18n/messages'
 import { t as translate, useT } from '../i18n'
+import IconButton from '@mui/material/IconButton'
+import Badge from '@mui/material/Badge'
+import PauseOutlinedIcon from '@mui/icons-material/PauseOutlined'
+import AddIcon from '@mui/icons-material/Add'
+import StopIcon from '@mui/icons-material/Stop'
+import PlayArrowIcon from '@mui/icons-material/PlayArrow'
 import { schemaFieldHints, sampleFromSchema } from '../lib/schema'
 import { formatDuration } from '../lib/format'
-import { BreakpointPanel } from './BreakpointPanel'
-import { Icon } from './Icon'
+import { AppButton } from './ui/AppButton'
+import { AppTextField } from './ui/AppTextField'
+import { AppPanelHeader } from './ui/AppPanelHeader'
+
+/** Both only appear after a user action (opening breakpoints or an interrupt),
+ * so they can stay out of the first-paint bundle without changing the UI. */
+const BreakpointPanel = lazy(() =>
+  import('./BreakpointPanel').then((module) => ({ default: module.BreakpointPanel })),
+)
+const Chip = lazy(() => import('@mui/material/Chip'))
 
 export interface RunPanelProps {
   schemas: AssistantSchemas | null
@@ -93,36 +107,40 @@ export function RunPanel({
 
   return (
     <section className="panel run-panel">
-      <header className="panel-head">
-        <h2>{t('run.title')}</h2>
-        <div className="panel-head-actions">
-          <button
-            type="button"
-            className={`icon-btn${bpOpen ? ' is-active' : ''}`}
-            onClick={() => setBpOpen((prev) => !prev)}
-            disabled={disabled}
-            aria-expanded={bpOpen}
-            aria-label={t('bp.open')}
-            title={t('bp.open')}
-          >
-            <Icon name="pause" size={13} />
-            {breakCount > 0 && <span className="bp-count">{breakCount}</span>}
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onNewThread}
-            disabled={disabled}
-            aria-label={t('run.newThread')}
-            title={t('run.newThread')}
-          >
-            <Icon name="plus" size={14} />
-          </button>
-        </div>
-      </header>
+      <AppPanelHeader
+        title={t('run.title')}
+        actions={
+          <>
+            <IconButton
+              size="small"
+              color={bpOpen ? 'primary' : 'default'}
+              onClick={() => setBpOpen((prev) => !prev)}
+              disabled={disabled}
+              aria-expanded={bpOpen}
+              aria-label={t('bp.open')}
+              title={t('bp.open')}
+            >
+              <Badge badgeContent={breakCount} color="secondary" max={99} overlap="circular">
+                <PauseOutlinedIcon fontSize="small" />
+              </Badge>
+            </IconButton>
+            <IconButton
+              size="small"
+              onClick={onNewThread}
+              disabled={disabled}
+              aria-label={t('run.newThread')}
+              title={t('run.newThread')}
+            >
+              <AddIcon fontSize="small" />
+            </IconButton>
+          </>
+        }
+      />
 
       {bpOpen && (
-        <BreakpointPanel nodes={nodes} breakpoints={breakpoints} onChange={onChangeBreakpoints} disabled={disabled} />
+        <Suspense fallback={<div className="bp-panel" aria-busy="true"><p className="bp-hint">{t('bp.hint')}</p></div>}>
+          <BreakpointPanel nodes={nodes} breakpoints={breakpoints} onChange={onChangeBreakpoints} disabled={disabled} />
+        </Suspense>
       )}
 
       {/* The template button sits beside the label, not inside it: nesting a
@@ -130,9 +148,9 @@ export function RunPanel({
           so the textarea announced as "Input template". */}
       <div className="field-label">
         <label htmlFor="run-input">{t('run.input')}</label>
-        <button
-          type="button"
-          className="link-btn"
+        <AppButton
+          variant="text"
+          size="small"
           onClick={() => {
             setTouched(true)
             setText(JSON.stringify(sampleFromSchema(schemas?.input_schema) ?? {}, null, 2))
@@ -141,20 +159,23 @@ export function RunPanel({
           title={t('run.templateTitle')}
         >
           {t('run.template')}
-        </button>
+        </AppButton>
       </div>
-      <textarea
+      <AppTextField
         id="run-input"
-        className={`code-input${parsed.ok ? '' : ' is-invalid'}`}
-        spellCheck={false}
-        rows={8}
+        className="code-field"
+        fullWidth
+        multiline
+        minRows={8}
         value={text}
+        error={!parsed.ok}
+        helperText={parsed.ok ? undefined : parsed.error}
         onChange={(event) => {
           setTouched(true)
           setText(event.target.value)
         }}
+        slotProps={{ htmlInput: { 'aria-label': t('run.input'), spellCheck: false } }}
       />
-      {!parsed.ok && <p className="field-error">{parsed.error}</p>}
       {parsed.ok && hints.length > 0 && (
         <p className="field-hint">
           {hints.map((hint) => (
@@ -177,21 +198,20 @@ export function RunPanel({
 
       <div className="run-actions">
         {isActive ? (
-          <button type="button" className="btn-danger" onClick={onCancel}>
-            <Icon name="stop" size={12} />
+          <AppButton variant="contained" color="error" onClick={onCancel} startIcon={<StopIcon fontSize="small" />}>
             {t('run.cancel')}
-          </button>
+          </AppButton>
         ) : (
-          <button
-            type="button"
-            className="btn-primary"
+          <AppButton
+            variant="contained"
+            data-action="run"
             onClick={() => onRun(parsed.ok ? parsed.value : null)}
             disabled={!canRun}
             title={parked ? t('run.parkedTitle') : undefined}
+            startIcon={<PlayArrowIcon fontSize="small" />}
           >
-            <Icon name="play" size={12} />
             {hasThread ? t('run.run') : t('run.runNewThread')}
-          </button>
+          </AppButton>
         )}
         <RunStatusLine run={run} />
       </div>
@@ -242,19 +262,18 @@ function PauseCard({ run, onContinue }: { run: RunState; onContinue: () => void 
         <span>{t('bp.pausedGeneric')}</span>
       </div>
       {run.pausedNext.length > 0 && (
-        <p className="chips">
+        <div className="chips">
           {run.pausedNext.map((name) => (
-            <span key={name} className="chip chip-sm">
-              {name}
-            </span>
+            <Suspense key={name} fallback={<span className="chip">{name}</span>}>
+              <Chip size="small" label={name} />
+            </Suspense>
           ))}
-        </p>
+        </div>
       )}
       <div className="bp-pause-actions">
-        <button type="button" className="btn-primary" onClick={onContinue}>
-          <Icon name="play" size={12} />
+        <AppButton variant="contained" onClick={onContinue} startIcon={<PlayArrowIcon fontSize="small" />}>
           {t('bp.continue')}
-        </button>
+        </AppButton>
       </div>
     </div>
   )
@@ -283,9 +302,15 @@ function InterruptCard({ interrupt, onResume }: { interrupt: Interrupt; onResume
       {options && (
         <div className="interrupt-options">
           {options.map((option, index) => (
-            <button key={index} type="button" className="btn-secondary" onClick={() => onResume(option)}>
+            <AppButton
+              key={index}
+              variant="contained"
+              color="secondary"
+              size="small"
+              onClick={() => onResume(option)}
+            >
               {String(option)}
-            </button>
+            </AppButton>
           ))}
         </div>
       )}
@@ -299,15 +324,16 @@ function InterruptCard({ interrupt, onResume }: { interrupt: Interrupt; onResume
           setReply('')
         }}
       >
-        <input
-          type="text"
-          value={reply}
+        <AppTextField
+          className="interrupt-field"
           placeholder={t('run.resumePlaceholder')}
+          value={reply}
           onChange={(event) => setReply(event.target.value)}
+          slotProps={{ htmlInput: { 'aria-label': t('run.resume') } }}
         />
-        <button type="submit" className="btn-primary" disabled={!reply.trim()}>
+        <AppButton type="submit" variant="contained" disabled={!reply.trim()}>
           {t('run.resume')}
-        </button>
+        </AppButton>
       </form>
     </div>
   )

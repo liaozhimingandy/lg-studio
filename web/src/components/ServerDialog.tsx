@@ -1,8 +1,17 @@
 /** Add, pick, or forget LangGraph servers. */
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import List from '@mui/material/List'
+import ListItem from '@mui/material/ListItem'
+import ListItemButton from '@mui/material/ListItemButton'
+import ListItemText from '@mui/material/ListItemText'
+import IconButton from '@mui/material/IconButton'
+import Typography from '@mui/material/Typography'
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline'
 import type { ServerEntry } from '../state/useServers'
 import { useT } from '../i18n'
-import { Icon } from './Icon'
+import { AppDialog } from './ui/AppDialog'
+import { AppButton } from './ui/AppButton'
+import { AppTextField } from './ui/AppTextField'
 
 export interface ServerDialogProps {
   open: boolean
@@ -18,121 +27,94 @@ export function ServerDialog({ open, servers, activeId, onClose, onAdd, onRemove
   const { t } = useT()
   const [url, setUrl] = useState('')
   const [apiKey, setApiKey] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  const returnFocusTo = useRef<HTMLElement | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    // Remember where focus came from so Escape does not dump it on <body>.
-    returnFocusTo.current = document.activeElement as HTMLElement | null
-    inputRef.current?.focus()
-    return () => returnFocusTo.current?.focus?.()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose()
-        return
-      }
-      if (event.key !== 'Tab') return
-      // `aria-modal` tells assistive tech the rest of the page is inert; it
-      // does not make Tab respect that. Without this, one Tab left the dialog
-      // and wandered the 41 tabbables still behind it.
-      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), input:not([disabled]), select, textarea, a[href]',
-      )
-      if (!focusable || focusable.length === 0) return
-      const first = focusable[0]
-      const last = focusable[focusable.length - 1]
-      const active = document.activeElement
-      if (event.shiftKey && (active === first || !dialogRef.current?.contains(active))) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-
-  if (!open) return null
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        className="modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('server.title')}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-head">
-          <h2>{t('server.title')}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('server.closeAria')} title={t('server.close')}>
-            <Icon name="close" size={15} />
-          </button>
-        </div>
-        <p className="muted">{t('server.intro')}</p>
-
-        <ul className="server-list">
-          {servers.map((server) => (
-            <li key={server.id} className={server.id === activeId ? 'is-active' : ''}>
-              <button type="button" className="server-pick" onClick={() => onSelect(server.id)}>
-                <span className="mono">{server.url}</span>
-                {server.apiKey && <span className="chip chip-sm">{t('server.keyChip')}</span>}
-              </button>
-              <button type="button" className="link-btn danger" onClick={() => onRemove(server.id)}>
-                {t('server.forget')}
-              </button>
-            </li>
-          ))}
-          {servers.length === 0 && <li className="muted">{t('server.none')}</li>}
-        </ul>
-
-        <form
-          className="server-form"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!url.trim()) return
-            onAdd(url, apiKey.trim() || undefined)
-            setUrl('')
-            setApiKey('')
-            onClose()
-          }}
-        >
-          <input
-            ref={inputRef}
-            type="text"
-            value={url}
-            placeholder="https://your-langgraph-server.example.com"
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          <input
-            type="password"
-            value={apiKey}
-            placeholder={t('server.keyPlaceholder')}
-            onChange={(event) => setApiKey(event.target.value)}
-            autoComplete="off"
-          />
-          <button type="submit" className="btn-primary" disabled={!url.trim()}>
-            {t('server.add')}
-          </button>
-        </form>
-
-        <p className="muted small">{t('server.keyNote')}</p>
-
-        <div className="modal-actions">
-          <button type="button" className="btn-ghost" onClick={onClose}>
+    <AppDialog
+      open={open}
+      onClose={onClose}
+      title={t('server.title')}
+      closeLabel={t('server.closeAria')}
+      actions={
+        <>
+          <AppButton variant="text" onClick={onClose}>
             {t('server.close')}
-          </button>
-        </div>
-      </div>
-    </div>
+          </AppButton>
+          <AppButton type="submit" form="server-form" disabled={!url.trim()}>
+            {t('server.add')}
+          </AppButton>
+        </>
+      }
+    >
+      <Typography variant="body2" color="text.secondary" className="server-intro">
+        {t('server.intro')}
+      </Typography>
+
+      {servers.length === 0 ? (
+        <Typography variant="body2" color="text.secondary" className="server-empty">
+          {t('server.none')}
+        </Typography>
+      ) : (
+        <List className="server-list" disablePadding>
+          {servers.map((server) => (
+            <ListItem
+              key={server.id}
+              disablePadding
+              secondaryAction={
+                <IconButton
+                  edge="end"
+                  size="small"
+                  aria-label={t('server.removeAria', { url: server.url })}
+                  title={t('server.forget')}
+                  onClick={() => onRemove(server.id)}
+                >
+                  <DeleteOutlineIcon fontSize="small" />
+                </IconButton>
+              }
+            >
+              <ListItemButton selected={server.id === activeId} onClick={() => onSelect(server.id)}>
+                <ListItemText
+                  primary={<span className="mono">{server.url}</span>}
+                  secondary={server.apiKey ? t('server.keyChip') : undefined}
+                />
+              </ListItemButton>
+            </ListItem>
+          ))}
+        </List>
+      )}
+
+      <form
+        id="server-form"
+        className="server-form"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!url.trim()) return
+          onAdd(url, apiKey.trim() || undefined)
+          setUrl('')
+          setApiKey('')
+          onClose()
+        }}
+      >
+        <AppTextField
+          label={t('server.urlLabel')}
+          placeholder="https://your-langgraph-server.example.com"
+          value={url}
+          autoFocus
+          fullWidth
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        <AppTextField
+          label={t('server.keyLabel')}
+          type="password"
+          value={apiKey}
+          autoComplete="off"
+          fullWidth
+          onChange={(event) => setApiKey(event.target.value)}
+        />
+      </form>
+
+      <Typography variant="caption" color="text.secondary" component="p" className="server-key-note">
+        {t('server.keyNote')}
+      </Typography>
+    </AppDialog>
   )
 }

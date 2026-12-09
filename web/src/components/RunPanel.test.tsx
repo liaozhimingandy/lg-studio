@@ -113,9 +113,10 @@ describe('a thread parked on an interrupt', () => {
 describe('a run parked on a static breakpoint', () => {
   const paused = run({ status: 'interrupted', interrupt: null, pausedNext: ['build'] })
 
-  test('offers Continue even though no node asked a question', () => {
+  test('offers Continue even though no node asked a question', async () => {
     const onContinue = vi.fn()
     setup({ parked: true, run: paused, onContinue })
+    expect(await screen.findByText('build')).toBeInTheDocument()
     expect(screen.getByText(/paused/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled()
   })

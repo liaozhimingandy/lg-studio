@@ -9,6 +9,10 @@ import { summarize } from '../lib/format'
  * nodes that React then re-reconciled on every streamed event.
  */
 const CHILDREN_PER_PAGE = 100
+/** Above this width a key gets its own wrapping line instead of a narrow column. */
+const LONG_KEY = 40
+
+const keyClass = (name: string | undefined) => (name && name.length > LONG_KEY ? 'json-key json-key-long' : 'json-key')
 
 interface JsonViewProps {
   value: unknown
@@ -41,9 +45,11 @@ const JsonNode = memo(function JsonNode({ value, depth, defaultDepth, name, isLa
   if (!isContainer(value)) {
     return (
       <div className="json-row" style={indent(depth)}>
-        {name !== undefined && <span className="json-key">{name}</span>}
-        <JsonScalar value={value} />
-        {!isLast && <span className="json-punct">,</span>}
+        {name !== undefined && <span className={keyClass(name)}>{name}</span>}
+        <span className="json-value">
+          <JsonScalar value={value} />
+          {!isLast && <span className="json-punct">,</span>}
+        </span>
       </div>
     )
   }
@@ -56,7 +62,7 @@ const JsonNode = memo(function JsonNode({ value, depth, defaultDepth, name, isLa
   if (entries.length === 0) {
     return (
       <div className="json-row" style={indent(depth)}>
-        {name !== undefined && <span className="json-key">{name}</span>}
+        {name !== undefined && <span className={keyClass(name)}>{name}</span>}
         <span className="json-punct">
           {openBrace}
           {closeBrace}
@@ -72,7 +78,7 @@ const JsonNode = memo(function JsonNode({ value, depth, defaultDepth, name, isLa
         <button className="json-caret" aria-expanded={open} aria-label={open ? t('json.collapse') : t('json.expand')} type="button">
           {open ? '▾' : '▸'}
         </button>
-        {name !== undefined && <span className="json-key">{name}</span>}
+        {name !== undefined && <span className={keyClass(name)}>{name}</span>}
         <span className="json-punct">{openBrace}</span>
         {!open && (
           <>

@@ -9,7 +9,12 @@ import '@fontsource-variable/roboto'
 import '@fontsource-variable/noto-sans-sc'
 import '@fontsource-variable/roboto-mono'
 import { LocaleProvider } from './i18n'
+import { installTokenCss } from './theme/tokens/css'
 import './styles.css'
+
+// The TypeScript tokens generate the CSS variables both the legacy stylesheet
+// and the MUI theme resolve against.
+installTokenCss()
 
 const container = document.getElementById('root')
 if (!container) throw new Error('lgStudio: #root is missing from the page')

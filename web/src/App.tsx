@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { GraphCanvas } from './components/GraphCanvas'
 import { Inspector, type CheckpointPreview } from './components/Inspector'
 import { Resizer } from './components/Resizer'
 import { RunPanel } from './components/RunPanel'
 import { RunStatusAnnouncer } from './components/RunStatusAnnouncer'
-import { ServerDialog } from './components/ServerDialog'
 import { ThreadList } from './components/ThreadList'
 import { TopBar } from './components/TopBar'
 import { useT } from './i18n'
@@ -18,6 +17,8 @@ import { useServers } from './state/useServers'
 import { useTheme } from './state/useTheme'
 import { useThreads } from './state/useThreads'
 import { api } from './api/client'
+import { ThemeProvider } from '@mui/material/styles'
+import { createAppTheme } from './theme/theme'
 
 const SIDEBAR = { min: 220, max: 460, default: 292 }
 const INSPECTOR = { min: 260, max: 620, default: 384 }
@@ -25,9 +26,16 @@ const INSPECTOR = { min: 260, max: 620, default: 384 }
 /** Below this the three columns stop fitting, and the side panels become drawers. */
 const COMPACT_QUERY = '(max-width: 1023px)'
 
+/** The server dialog is opened on demand; keep its MUI Dialog/List code out of
+ * the first paint, but load it as soon as the dialog is requested. */
+const ServerDialog = lazy(() =>
+  import('./components/ServerDialog').then((module) => ({ default: module.ServerDialog })),
+)
+
 export default function App() {
   const servers = useServers()
   const [theme, toggleTheme] = useTheme()
+  const muiTheme = useMemo(() => createAppTheme(theme), [theme])
   const { t, locale, toggle: toggleLocale } = useT()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [direction, setDirection] = useLocalStorage<LayoutDirection>('lgstudio.direction.v1', 'TB')
@@ -229,7 +237,7 @@ export default function App() {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !runner.isActive && !parked) {
-        document.querySelector<HTMLButtonElement>('.run-actions .btn-primary')?.click()
+        document.querySelector<HTMLButtonElement>('[data-action="run"]')?.click()
       }
     }
     window.addEventListener('keydown', onKey)
@@ -252,7 +260,8 @@ export default function App() {
       }
 
   return (
-    <div className="app" data-compact={compact ? 'true' : undefined}>
+    <ThemeProvider theme={muiTheme}>
+      <div className="app" data-compact={compact ? 'true' : undefined}>
       <TopBar
         servers={servers.servers}
         activeId={servers.activeId}
@@ -407,15 +416,20 @@ export default function App() {
         {compact && drawer && <div className="drawer-backdrop" onClick={() => setDrawer(null)} />}
       </main>
 
-      <ServerDialog
-        open={dialogOpen}
-        servers={servers.servers}
-        activeId={servers.activeId}
-        onClose={() => setDialogOpen(false)}
-        onAdd={(url, apiKey) => servers.addServer(url, apiKey)}
-        onRemove={servers.removeServer}
-        onSelect={servers.selectServer}
-      />
-    </div>
+      {dialogOpen && (
+        <Suspense fallback={null}>
+          <ServerDialog
+            open={dialogOpen}
+            servers={servers.servers}
+            activeId={servers.activeId}
+            onClose={() => setDialogOpen(false)}
+            onAdd={(url, apiKey) => servers.addServer(url, apiKey)}
+            onRemove={servers.removeServer}
+            onSelect={servers.selectServer}
+          />
+        </Suspense>
+      )}
+      </div>
+    </ThemeProvider>
   )
 }

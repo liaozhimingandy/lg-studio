@@ -99,9 +99,10 @@ export const Select = styled.select`
   }
 
   &:focus-visible {
-    outline: none;
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
     border-color: var(--primary);
-    box-shadow: 0 0 0 2px rgb(var(--primary-rgb) / 0.24);
+    box-shadow: 0 0 0 5px rgb(var(--primary-rgb) / 0.24);
   }
 `
 

@@ -5,6 +5,7 @@ import type { Locale } from '../i18n/messages'
 import { useT } from '../i18n'
 import type { LayoutDirection } from '../lib/layout'
 import { Icon } from './Icon'
+import { AppTooltip } from './ui/AppTooltip'
 import {
   Bar,
   Brand,
@@ -72,6 +73,7 @@ export function TopBar({
   const { t } = useT()
   const directionLabel = direction === 'TB' ? t('topbar.layoutHorizontal') : t('topbar.layoutVertical')
   const themeLabel = theme === 'light' ? t('app.themeToDark') : t('app.themeToLight')
+  const activeServer = servers.find((server) => server.id === activeId)
 
   return (
     <Bar className="topbar">
@@ -96,18 +98,20 @@ export function TopBar({
       <Group className="topbar-group">
         <Field className="select-wrap">
           <FieldLabel className="select-label">{t('topbar.server')}</FieldLabel>
-          <Select
-            value={activeId ?? ''}
-            onChange={(event) => onSelectServer(event.target.value)}
-            disabled={servers.length === 0}
-          >
-            {servers.length === 0 && <option value="">{t('topbar.noServer')}</option>}
-            {servers.map((server) => (
-              <option key={server.id} value={server.id}>
-                {server.url.replace(/^https?:\/\//, '')}
-              </option>
-            ))}
-          </Select>
+          <AppTooltip title={activeServer?.url}>
+            <Select
+              value={activeId ?? ''}
+              onChange={(event) => onSelectServer(event.target.value)}
+              disabled={servers.length === 0}
+            >
+              {servers.length === 0 && <option value="">{t('topbar.noServer')}</option>}
+              {servers.map((server) => (
+                <option key={server.id} value={server.id}>
+                  {server.url.replace(/^https?:\/\//, '')}
+                </option>
+              ))}
+            </Select>
+          </AppTooltip>
         </Field>
         <button
           type="button"

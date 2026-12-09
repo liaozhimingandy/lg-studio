@@ -4,6 +4,8 @@ import { useT } from '../i18n'
 import type { MessageKey } from '../i18n/messages'
 import { formatRelative, shortId } from '../lib/format'
 import { Icon } from './Icon'
+import { AppPanelHeader } from './ui/AppPanelHeader'
+import { AppStatusBadge, type AppStatusTone } from './ui/AppStatusBadge'
 
 /** Server-reported thread status, as a label key. */
 const STATUS_KEY: Partial<Record<string, MessageKey>> = {
@@ -11,6 +13,13 @@ const STATUS_KEY: Partial<Record<string, MessageKey>> = {
   busy: 'threads.status.busy',
   interrupted: 'threads.status.interrupted',
   error: 'threads.status.error',
+}
+
+const STATUS_TONE: Record<string, AppStatusTone> = {
+  idle: 'neutral',
+  busy: 'info',
+  interrupted: 'attention',
+  error: 'error',
 }
 
 export interface ThreadListProps {
@@ -50,18 +59,20 @@ export function ThreadList({
 
   return (
     <section className="panel thread-panel">
-      <header className="panel-head">
-        <h2>{t('threads.title')}</h2>
-        <button
-          type="button"
-          className="icon-btn"
-          onClick={onRefresh}
-          aria-label={t('threads.refresh')}
-          title={t('threads.refresh')}
-        >
-          <Icon name="refresh" size={14} />
-        </button>
-      </header>
+      <AppPanelHeader
+        title={t('threads.title')}
+        actions={
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onRefresh}
+            aria-label={t('threads.refresh')}
+            title={t('threads.refresh')}
+          >
+            <Icon name="refresh" size={14} />
+          </button>
+        }
+      />
       {error && <p className="field-error pad" role="alert">{error}</p>}
       <ul className="thread-list">
         {threads.length === 0 && <li className="muted pad">{t('threads.empty')}</li>}
@@ -69,9 +80,9 @@ export function ThreadList({
           <li key={thread.thread_id} className={thread.thread_id === activeId ? 'is-active' : ''}>
             <button type="button" className="thread-pick" onClick={() => onSelect(thread.thread_id)}>
               <span className="mono">{shortId(thread.thread_id, 10)}</span>
-              <span className={`chip chip-sm chip-${thread.status}`}>
+              <AppStatusBadge size="sm" tone={STATUS_TONE[thread.status] ?? 'neutral'}>
                 {STATUS_KEY[thread.status] ? t(STATUS_KEY[thread.status]!) : thread.status}
-              </span>
+              </AppStatusBadge>
               <span className="muted">{formatRelative(thread.updated_at)}</span>
             </button>
             {pendingDelete === thread.thread_id ? (
