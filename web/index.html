@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="lgStudio — 连接远程 LangGraph 服务的静态调试台：图拓扑、节点实时状态、线程状态与检查点、断点与数据流追踪。"
+    />
+    <title>lgStudio</title>
+    <script>
+      // One-time migration from the previous app name, so saved servers,
+      // theme and graph choice survive the rename.
+      try {
+        if (!localStorage.getItem('lgstudio.storage.v1')) {
+          var rename = []
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i)
+            if (key && key.indexOf('lgview.') === 0) rename.push(key)
+          }
+          for (var j = 0; j < rename.length; j++) {
+            var next = 'lgstudio.' + rename[j].slice('lgview.'.length)
+            if (localStorage.getItem(next) === null) {
+              localStorage.setItem(next, localStorage.getItem(rename[j]))
+            }
+            localStorage.removeItem(rename[j])
+          }
+          localStorage.setItem('lgstudio.storage.v1', '1')
+        }
+      } catch (error) {
+        /* storage disabled; nothing to migrate */
+      }
+    </script>
+    <script>
+      // Apply the stored theme before the first paint so there is no flash of
+      // the wrong palette. The value is JSON-encoded by the hook that writes it.
+      try {
+        var stored = localStorage.getItem('lgstudio.theme.v1')
+        var theme = stored ? JSON.parse(stored) : null
+        if (theme !== 'light' && theme !== 'dark') {
+          theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        }
+        document.documentElement.dataset.theme = theme
+      } catch (error) {
+        document.documentElement.dataset.theme = 'dark'
+      }
+    </script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232f3639'/%3E%3Cpath d='M16 9v5.4M16 17.6v5.4M10 16h12' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2.6' fill='%236ddba0'/%3E%3Ccircle cx='16' cy='7' r='2.3' fill='%23ffffff'/%3E%3Ccircle cx='16' cy='25' r='2.3' fill='%23ffffff'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
