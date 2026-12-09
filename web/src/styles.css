@@ -690,24 +690,45 @@ input:focus, textarea:focus {
   color: inherit;
 }
 
-/* Model output, one block per node instead of one row per token. */
+/* Model output as a chat transcript. Messages read oldest-first, the newest
+   answer sits at the bottom, and the streaming tail is always visible. */
 .event-log { list-style: none; margin: 0; padding: 8px; }
-.llm-log { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-.llm-block {
-  border: 1px solid var(--outline-variant); border-radius: var(--shape-md);
-  background: var(--surface-container-lowest); padding: 12px 14px;
+.llm-log {
+  list-style: none; margin: 0;
+  padding: 16px 16px 28px;
+  display: flex; flex-direction: column; gap: 20px;
 }
+.llm-block { display: flex; gap: 10px; align-items: flex-start; }
+.llm-avatar {
+  flex: 0 0 28px; width: 28px; height: 28px; margin-top: 2px;
+  border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--primary-container); color: var(--on-primary-container);
+  font-size: var(--text-2xs); font-weight: var(--weight-bold);
+  user-select: none;
+}
+.llm-body { flex: 1 1 auto; min-width: 0; }
 .llm-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .llm-chars { margin-left: auto; font-size: var(--text-2xs); }
 .llm-copy { font-size: var(--text-xs); min-height: 28px; display: inline-flex; align-items: center; padding: 0 8px; }
+/* No inner scroll box: the inspector body scrolls as one document, the way a
+   chat window does. The old per-message height cap hid the streaming tail. */
 .llm-text {
-  margin: 10px 0 0;
+  margin: 6px 0 0;
   white-space: pre-wrap; overflow-wrap: anywhere;
   line-height: var(--leading-relaxed);
   font-size: var(--text-base);
   color: var(--on-surface);
-  max-height: 320px; overflow-y: auto;
 }
+.llm-caret {
+  display: inline-block;
+  width: 2px; height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.08em;
+  background: var(--primary);
+  animation: llm-blink 1s steps(1, end) infinite;
+}
+@keyframes llm-blink { 50% { opacity: 0; } }
 .event { border-radius: var(--shape-sm); }
 .event + .event { margin-top: 1px; }
 .event-head {

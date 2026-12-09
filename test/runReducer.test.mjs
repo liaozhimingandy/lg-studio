@@ -485,3 +485,16 @@ test('an empty chunk adds neither a log row nor model text', () => {
   assert.equal(state.log.length, before.log.length)
   assert.equal(state.llm.length, 0)
 })
+
+test('a non-text message closes the answer so later text starts a new bubble', () => {
+  const state = feed([
+    { event: 'messages', data: [{ content: '第一段' }, { langgraph_node: 'planning' }] },
+    { event: 'messages', data: [{ content: '', tool_calls: [{ name: 'search' }] }, { langgraph_node: 'planning' }] },
+    { event: 'messages', data: [{ content: '第二段' }, { langgraph_node: 'planning' }] },
+  ], started())
+
+  assert.equal(state.llm.length, 2)
+  assert.deepEqual(state.llm.map((block) => block.text), ['第一段', '第二段'])
+  assert.equal(state.llm[0].open, false)
+  assert.equal(state.llm[1].open, true)
+})

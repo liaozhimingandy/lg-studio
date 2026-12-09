@@ -40,6 +40,12 @@ export interface LlmBlock {
   node: string | null
   at: number
   text: string
+  /**
+   * Still receiving chunks. A tool-call message or a resume closes the block,
+   * so the next text becomes a new chat turn instead of being glued onto the
+   * previous answer.
+   */
+  open?: boolean
 }
 
 export interface RunState {
@@ -143,7 +149,7 @@ export function runReducer(state: RunState, action: RunAction): RunState {
         // here used to blank the canvas the moment you answered an interrupt.
         values: action.resume ? state.values : null,
         log: action.resume ? state.log.slice(-MAX_LOG_ENTRIES) : [],
-        llm: action.resume ? state.llm : [],
+        llm: action.resume ? state.llm.map((block) => ({ ...block, open: false })) : [],
         runCounts: action.resume ? state.runCounts : {},
         statuses: action.resume ? state.statuses : {},
         durations: action.resume ? state.durations : {},
@@ -292,7 +298,15 @@ function applyEvent(state: RunState, event: StreamEvent, at: number): RunState {
     case 'messages':
     case 'messages-tuple': {
       const label = describeToken(event.data)
-      if (!label) return state
+      if (!label) {
+        // A non-text message (tool call, empty chunk) ends the current answer:
+        // text that follows belongs to a new chat turn, not the old bubble.
+        const last = state.llm[state.llm.length - 1]
+        if (last && last.open !== false) {
+          return { ...state, llm: [...state.llm.slice(0, -1), { ...last, open: false }] }
+        }
+        return state
+      }
       const node = tokenNode(event.data)
       const logged = log(state, at, { kind: 'token', label, node: node ?? undefined, payload: event.data })
       return { ...logged, llm: appendLlm(logged.llm, node, at, label) }
@@ -458,7 +472,10 @@ function tokenNode(data: unknown): string | null {
  */
 function appendLlm(blocks: LlmBlock[], node: string | null, at: number, text: string): LlmBlock[] {
   const last = blocks[blocks.length - 1]
-  let next = last && last.node === node ? [...blocks.slice(0, -1), { ...last, text: last.text + text }] : [...blocks, { node, at, text }]
+  const continues = last && last.node === node && last.open !== false
+  let next = continues
+    ? [...blocks.slice(0, -1), { ...last, text: last.text + text }]
+    : [...blocks, { node, at, text, open: true }]
   let total = next.reduce((sum, block) => sum + block.text.length, 0)
   while (next.length > 1 && (next.length > MAX_LLM_BLOCKS || total > MAX_LLM_CHARS)) {
     total -= next[0].text.length

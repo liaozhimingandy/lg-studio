@@ -1,5 +1,5 @@
 /** Right-hand panel: current state, the event log, checkpoints, and schemas. */
-import { memo, useCallback, useMemo, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AssistantSchemas, RunSummary, ThreadState } from '../api/types'
 import type { LlmBlock, LogEntry, RunState } from '../state/runReducer'
 import { formatClock, formatDuration, formatRelative, shortId, shortStamp, summarize } from '../lib/format'
@@ -109,7 +109,9 @@ export function Inspector({
             nodeErrors={nodeErrors}
           />
         )}
-        {tab === 'events' && <EventsTab log={run.log} llm={run.llm} />}
+        {tab === 'events' && (
+          <EventsTab log={run.log} llm={run.llm} active={run.status === 'running' || run.status === 'starting'} />
+        )}
         {tab === 'history' && (
           <TraceTab
             trace={trace}
@@ -258,13 +260,40 @@ function StateTab({
 /** What the events tab is showing. The raw stream is unreadable during a run. */
 type EventFilter = 'llm' | 'all' | 'problems'
 
-function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
+/** Keep the transcript pinned to the newest token, like a chat window. */
+const STICK_THRESHOLD = 48
+
+function EventsTab({ log, llm, active }: { log: LogEntry[]; llm: LlmBlock[]; active: boolean }) {
   const { t } = useT()
   // Default to model output: the raw stream (values echoes, every token, every
   // debug frame) is thousands of rows, and "what did the model actually say"
   // is the question people open this tab to answer.
   const [filter, setFilter] = useState<EventFilter>('llm')
   const problems = useMemo(() => log.filter((entry) => entry.isError || entry.kind === 'error'), [log])
+  const paneRef = useRef<HTMLDivElement>(null)
+  const scrollerRef = useRef<HTMLElement | null>(null)
+  const stickRef = useRef(true)
+
+  // The scroll container is the inspector body, not this list. Track whether
+  // the reader is at the bottom so new tokens never yank the view away from
+  // someone who scrolled up to read an earlier message.
+  useEffect(() => {
+    const scroller = paneRef.current?.closest('.panel-body') as HTMLElement | null
+    scrollerRef.current = scroller
+    if (!scroller) return
+    const onScroll = () => {
+      stickRef.current = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < STICK_THRESHOLD
+    }
+    onScroll()
+    scroller.addEventListener('scroll', onScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', onScroll)
+  }, [])
+
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || filter !== 'llm' || !stickRef.current) return
+    scroller.scrollTop = scroller.scrollHeight
+  }, [llm, filter])
 
   const filters: Array<{ key: EventFilter; label: MessageKey; count?: number }> = [
     { key: 'llm', label: 'inspector.filter.llm', count: llm.length },
@@ -273,7 +302,7 @@ function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
   ]
 
   return (
-    <div className="events-pane">
+    <div className="events-pane" ref={paneRef}>
       <div className="event-filter-bar">
         <div className="event-filters" role="group" aria-label={t('inspector.filterLabel')}>
           {filters.map((item) => (
@@ -295,11 +324,15 @@ function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
         (llm.length === 0 ? (
           <p className="muted pad">{t('inspector.emptyLlm')}</p>
         ) : (
-          <ol className="llm-log">
-            {[...llm].reverse().map((block, index) => (
-              // Blocks are append-only, so the position in the reversed list is
-              // a stable key for the life of the run.
-              <LlmBlockRow key={`${block.at}-${index}`} block={block} />
+          // Oldest first: a chat reads top to bottom, and the streaming tail
+          // belongs at the bottom where the eye already is.
+          <ol className="llm-log" aria-label={t('inspector.filter.llm')}>
+            {llm.map((block, index) => (
+              <LlmBlockRow
+                key={`${block.at}-${block.node ?? 'llm'}-${index}`}
+                block={block}
+                streaming={active && index === llm.length - 1 && block.open !== false}
+              />
             ))}
           </ol>
         ))}
@@ -329,8 +362,8 @@ function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
   )
 }
 
-/** One node's streamed output, shown as text rather than one row per token. */
-const LlmBlockRow = memo(function LlmBlockRow({ block }: { block: LlmBlock }) {
+/** One node's streamed answer, laid out as a chat message. */
+const LlmBlockRow = memo(function LlmBlockRow({ block, streaming }: { block: LlmBlock; streaming: boolean }) {
   const { t } = useT()
   const [copied, setCopied] = useState(false)
   const copy = () => {
@@ -339,17 +372,28 @@ const LlmBlockRow = memo(function LlmBlockRow({ block }: { block: LlmBlock }) {
       window.setTimeout(() => setCopied(false), 1500)
     })
   }
+  // A one-letter avatar is enough to separate speakers; the full node name is
+  // in the chip above the message.
+  const initial = (block.node ?? 'AI').trim().charAt(0).toUpperCase() || 'A'
   return (
-    <li className="llm-block">
-      <div className="llm-head">
-        <span className="chip chip-sm mono">{block.node ?? 'LLM'}</span>
-        <span className="event-time mono numeric">{formatClock(block.at)}</span>
-        <span className="llm-chars muted numeric">{t('inspector.chars', { count: block.text.length })}</span>
-        <button type="button" className="link-btn llm-copy" onClick={copy}>
-          {copied ? t('trace.copied') : t('trace.copy')}
-        </button>
+    <li className={`llm-block${streaming ? ' is-streaming' : ''}`}>
+      <span className="llm-avatar" aria-hidden="true">
+        {initial}
+      </span>
+      <div className="llm-body">
+        <div className="llm-head">
+          <span className="chip chip-sm mono">{block.node ?? 'LLM'}</span>
+          <span className="event-time mono numeric">{formatClock(block.at)}</span>
+          <span className="llm-chars muted numeric">{t('inspector.chars', { count: block.text.length })}</span>
+          <button type="button" className="link-btn llm-copy" onClick={copy}>
+            {copied ? t('trace.copied') : t('trace.copy')}
+          </button>
+        </div>
+        <p className="llm-text">
+          {block.text}
+          {streaming && <span className="llm-caret" aria-hidden="true" />}
+        </p>
       </div>
-      <p className="llm-text">{block.text}</p>
     </li>
   )
 })
