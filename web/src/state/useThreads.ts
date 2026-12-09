@@ -251,6 +251,23 @@ export function useThreads(connection: Connection | null, graphId: string | null
     return found
   }, [state, history])
 
+  /**
+   * Flip a thread to `busy` the moment a run is submitted.
+   *
+   * The list is a snapshot from `/threads/search`; nothing re-reads it while a
+   * run streams, so without this the left panel keeps showing the state the
+   * thread had before 「继续执行」 was pressed until the run settles. The server
+   * is the source of truth, so this is only an optimistic hint -- the periodic
+   * refresh during a run confirms it.
+   */
+  const markThreadBusy = useCallback((id: string) => {
+    setThreads((prev) =>
+      prev.map((thread) =>
+        thread.thread_id === id ? { ...thread, status: 'busy', updated_at: new Date().toISOString() } : thread,
+      ),
+    )
+  }, [])
+
   return {
     threads,
     nodesThatRan,
@@ -268,6 +285,7 @@ export function useThreads(connection: Connection | null, graphId: string | null
     createThread,
     deleteThread,
     refreshThreads,
+    markThreadBusy,
     reloadState: useCallback(() => (threadId ? loadState(threadId) : Promise.resolve()), [threadId, loadState]),
     clearError: useCallback(() => setError(null), []),
   }

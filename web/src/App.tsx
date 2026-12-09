@@ -69,6 +69,22 @@ export default function App() {
     threads.refreshThreads()
   }, [threads.reloadState, threads.refreshThreads])
 
+  /**
+   * A run was accepted by the server.
+   *
+   * The thread list is a snapshot, so the chip beside the thread would keep
+   * showing the status it had before the click (「继续执行」 included) until the
+   * stream ended. Mark it busy right away and confirm against the server
+   * shortly after -- the server flips the thread a moment later than the run.
+   */
+  const onStarted = useCallback(
+    (id: string) => {
+      threads.markThreadBusy(id)
+      window.setTimeout(() => threads.refreshThreads(), 1200)
+    },
+    [threads.markThreadBusy, threads.refreshThreads],
+  )
+
   // Switching threads drops any checkpoint preview: it belongs to the old one.
   useEffect(() => {
     setPreview(null)
@@ -96,6 +112,7 @@ export default function App() {
     assistants.selected?.assistant_id ?? null,
     threads.threadId,
     onSettled,
+    onStarted,
   )
 
   /**
@@ -169,6 +186,16 @@ export default function App() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [drawer])
+
+  // While a run is in flight, the thread's status can change on the server
+  // (busy -> interrupted on a breakpoint, error on a failed node) without any
+  // event we can observe here. Re-read the list at a slow cadence so the left
+  // panel stays honest; the final read happens in `onSettled`.
+  useEffect(() => {
+    if (!runner.isActive) return
+    const timer = window.setInterval(() => threads.refreshThreads(), 3000)
+    return () => window.clearInterval(timer)
+  }, [runner.isActive, threads.refreshThreads])
 
   const handleRun = useCallback(
     async (input: Record<string, unknown> | null) => {

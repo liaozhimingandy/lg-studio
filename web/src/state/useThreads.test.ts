@@ -127,3 +127,41 @@ describe('deleting a thread', () => {
     expect(result.current.state?.values).toEqual({ topic: 'a' })
   })
 })
+
+describe('a run that just started', () => {
+  const connection = { url: 'http://lg.example.test' }
+
+  test('marks the thread busy without waiting for the next refresh', async () => {
+    mocks.api.searchThreads.mockResolvedValue([
+      {
+        thread_id: 'thread-a',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+        metadata: {},
+        status: 'idle',
+      },
+    ])
+    const { result } = renderHook(() => useThreads(connection, 'graph-a'))
+    await waitFor(() => expect(result.current.threads).toHaveLength(1))
+    expect(result.current.threads[0].status).toBe('idle')
+
+    act(() => result.current.markThreadBusy('thread-a'))
+
+    // This is what the chip beside the thread reads; before the fix it kept
+    // saying "空闲" for the whole run unless the list was refreshed by hand.
+    expect(result.current.threads[0].status).toBe('busy')
+  })
+
+  test('leaves other threads alone', async () => {
+    mocks.api.searchThreads.mockResolvedValue([
+      { thread_id: 'thread-a', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: {}, status: 'idle' },
+      { thread_id: 'thread-b', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z', metadata: {}, status: 'interrupted' },
+    ])
+    const { result } = renderHook(() => useThreads(connection, 'graph-a'))
+    await waitFor(() => expect(result.current.threads).toHaveLength(2))
+
+    act(() => result.current.markThreadBusy('thread-a'))
+
+    expect(result.current.threads.find((t) => t.thread_id === 'thread-b')?.status).toBe('interrupted')
+  })
+})

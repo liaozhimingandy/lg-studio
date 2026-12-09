@@ -84,6 +84,8 @@ export function useRunner(
   assistantId: string | null,
   threadId: string | null,
   onSettled?: () => void,
+  /** Called once the server has accepted a run, before its stream starts. */
+  onStarted?: (threadId: string) => void,
 ): Runner {
   const [run, dispatch] = useReducer(runReducer, initialRunState)
   const abortRef = useRef<AbortController | null>(null)
@@ -209,6 +211,7 @@ export function useRunner(
         const created = await api.createRun(connection, target, body)
         runningRef.current.set(target, created.run_id)
         runIdRef.current = created.run_id
+        onStarted?.(target)
         await watch(target, created.run_id, resume)
       } catch (err) {
         const message = err instanceof ApiError ? err.message : err instanceof Error ? err.message : 'the run could not start'
@@ -216,7 +219,7 @@ export function useRunner(
         onSettled?.()
       }
     },
-    [connection?.url, connection?.apiKey, watch, onSettled],
+    [connection?.url, connection?.apiKey, watch, onSettled, onStarted],
   )
 
   // Leaving a thread only stops watching it: the run keeps going, and the
