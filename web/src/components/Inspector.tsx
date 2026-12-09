@@ -274,19 +274,21 @@ function EventsTab({ log, llm }: { log: LogEntry[]; llm: LlmBlock[] }) {
 
   return (
     <div className="events-pane">
-      <div className="event-filters" role="group" aria-label={t('inspector.filterLabel')}>
-        {filters.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={filter === item.key ? 'seg is-active' : 'seg'}
-            aria-pressed={filter === item.key}
-            onClick={() => setFilter(item.key)}
-          >
-            {t(item.label)}
-            {item.count !== undefined && item.count > 0 && <span className="seg-count numeric">{item.count}</span>}
-          </button>
-        ))}
+      <div className="event-filter-bar">
+        <div className="event-filters" role="group" aria-label={t('inspector.filterLabel')}>
+          {filters.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={filter === item.key ? 'seg is-active' : 'seg'}
+              aria-pressed={filter === item.key}
+              onClick={() => setFilter(item.key)}
+            >
+              {t(item.label)}
+              {item.count !== undefined && item.count > 0 && <span className="seg-count numeric">{item.count}</span>}
+            </button>
+          ))}
+        </div>
       </div>
 
       {filter === 'llm' &&

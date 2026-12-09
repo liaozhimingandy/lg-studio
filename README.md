@@ -88,9 +88,13 @@ VITE_LG_STUDIO_SERVER=https://lg.example.com npm run build
 | `web/src/lib/trace.ts` | 按 run 归组、耗时与快照 diff |
 | `web/src/styles.css` | 设计令牌与两套主题 |
 
-## 配色
+## 配色与形状
 
-界面沿用 Kafbat UI 那套中性设计语言：白底、1px 细线、4px 圆角、深板岩主按钮。所有颜色走 CSS 变量，`:root` 暗色、`[data-theme='light']` 覆盖同名 token。节点色是 8 组 `--node-fill / --node-line / --node-ink`（青、蓝、绿、紫、天蓝、橙、粉、靛），`__start__` / `__end__` 不参与分配。
+界面按 **Material Design 3** 的语义色角色组织，而不是散落的十六进制值：主色只留给每个区域最高优先级的动作（运行、继续、选中 tab），次要容器用于选中行与分段控件，错误 / 警告 / 成功各有独立容器与前景色。`:root` 是暗色角色表，`[data-theme='light']` 覆盖同名 token，旧变量名（`--bg`、`--text` 等）作为角色别名保留，组件无需关心当前主题。
+
+形状走统一尺度 `--shape-xs/sm/md/lg/xl`（4/8/12/16/28）：chip 与徽章用 xs，输入框与按钮用 sm/full，卡片与图节点用 md，对话框用 xl。组件不得自造新的圆角值。
+
+节点身份仍是 8 组 `--node-fill / --node-line / --node-ink`（青、蓝、绿、紫、天蓝、橙、粉、靛），与「运行状态」的描边叠加互不覆盖：颜色说明这是哪一步，描边说明它跑到哪了；`__start__` / `__end__` 保持中性灰，不参与分色。
 
 ## 字体与排版
 
